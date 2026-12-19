@@ -148,7 +148,7 @@ function buildManMaterials(a, onUpd) {
     envMapIntensity: 0.42,
   });
   const skinMat = createSkinMaterial('#a97253', a || 1);
-  const hairMat = createHairMaterial('#382417', '#66452e', a || 1);
+  const hairMat = createHairMaterial('#2d1d13', '#4f3524', a || 1);
   hairMat.side = THREE.DoubleSide;
   const beardMat = createHairMaterial('#241710', '#452e20', a || 1);
   beardMat.side = THREE.DoubleSide;
@@ -243,27 +243,46 @@ function extractPortraitHeadGeometry(headTemplate) {
   return found;
 }
 
+function mulberry32(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function createPortraitHeadMaterial(headImg, a) {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const S = 1024;
+  const colC = document.createElement('canvas');
+  const bmpC = document.createElement('canvas');
+  const rghC = document.createElement('canvas');
+  colC.width = bmpC.width = rghC.width = S;
+  colC.height = bmpC.height = rghC.height = S;
+
+  const ctx = colC.getContext('2d');
+  const bCtx = bmpC.getContext('2d');
+  const rCtx = rghC.getContext('2d');
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, S, S);
+  rCtx.fillStyle = '#929292';
+  rCtx.fillRect(0, 0, S, S);
 
   if (headImg && (headImg.naturalWidth || headImg.width)) {
-    ctx.drawImage(headImg, 0, 0, size, size);
-    const imgData = ctx.getImageData(0, 0, size, size);
-    const d = imgData.data;
+    ctx.drawImage(headImg, 0, 0, S, S);
 
-    // Sample forehead skin tone from the portrait UV map to gently warm/enrich pale
-    // areas toward natural medium-brown skin while preserving 100% of portrait facial detail.
+    // Gently warm pale skin areas toward natural medium-brown skin harmonizing with neck/arms
+    const imgData = ctx.getImageData(0, 0, S, S);
+    const d = imgData.data;
     let sr = 0;
     let sg = 0;
     let sb = 0;
     let count = 0;
-    for (let y = Math.floor(size * 0.185); y < Math.floor(size * 0.235); y += 2) {
-      for (let x = Math.floor(size * 0.40); x < Math.floor(size * 0.60); x += 2) {
-        const idx = (y * size + x) * 4;
+    for (let y = Math.floor(S * 0.185); y < Math.floor(S * 0.235); y += 2) {
+      for (let x = Math.floor(S * 0.40); x < Math.floor(S * 0.60); x += 2) {
+        const idx = (y * S + x) * 4;
         sr += d[idx];
         sg += d[idx + 1];
         sb += d[idx + 2];
@@ -274,104 +293,298 @@ function createPortraitHeadMaterial(headImg, a) {
     const avgG = Math.max(50, sg / Math.max(1, count));
     const avgB = Math.max(45, sb / Math.max(1, count));
 
-    // Target warm medium-brown skin (harmonizes portrait face with neck/arms without washed-out highlights)
-    const targetR = 172;
-    const targetG = 118;
-    const targetB = 86;
-    const rRatio = THREE.MathUtils.clamp(targetR / avgR, 0.66, 1.02);
-    const gRatio = THREE.MathUtils.clamp(targetG / avgG, 0.62, 0.98);
-    const bRatio = THREE.MathUtils.clamp(targetB / avgB, 0.56, 0.94);
+    const targetR = 178;
+    const targetG = 124;
+    const targetB = 92;
+    const rRatio = THREE.MathUtils.clamp(targetR / avgR, 0.70, 1.02);
+    const gRatio = THREE.MathUtils.clamp(targetG / avgG, 0.66, 0.98);
+    const bRatio = THREE.MathUtils.clamp(targetB / avgB, 0.60, 0.94);
 
-    for (let y = 0; y < size; y += 1) {
-      const ny = y / size;
-      for (let x = 0; x < size; x += 1) {
-        const nx = x / size;
-        const idx = (y * size + x) * 4;
+    for (let y = 0; y < S; y += 1) {
+      const ny = y / S;
+      for (let x = 0; x < S; x += 1) {
+        const nx = x / S;
+        const idx = (y * S + x) * 4;
         const r = d[idx];
         const g = d[idx + 1];
         const b = d[idx + 2];
         const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-
-        // Gently warm skin pixels; leave dark eyebrows, beard hair, lashes & scalp hair rich & crisp
-        const skinWeight = THREE.MathUtils.smoothstep(lum, 0.22, 0.54);
+        const skinWeight = THREE.MathUtils.smoothstep(lum, 0.24, 0.56);
         const inFace = Math.hypot((nx - 0.5) / 0.185, (ny - 0.37) / 0.215);
-        const blend = THREE.MathUtils.lerp(0.72, 0.90, THREE.MathUtils.smoothstep(inFace, 0.82, 1.18));
+        const blend = THREE.MathUtils.lerp(0.74, 0.92, THREE.MathUtils.smoothstep(inFace, 0.82, 1.18));
         const w = skinWeight * blend;
-
-        let nr = THREE.MathUtils.lerp(r, r * rRatio, w);
-        let ng = THREE.MathUtils.lerp(g, g * gRatio, w);
-        let nb = THREE.MathUtils.lerp(b, b * bRatio, w);
-
-        // Enrich the portrait's real beard & moustache pixels into a thick, full dark brown beard
-        // without painting over the lips or adding detached geometry
-        if (ny > 0.36 && ny < 0.585 && nx > 0.31 && nx < 0.69) {
-          const ax = Math.abs(nx - 0.5);
-          const lipDist = Math.hypot((nx - 0.5) * 11.0, (ny - 0.466) * 34.0);
-          const mouthClear = THREE.MathUtils.smoothstep(lipDist, 0.85, 1.25);
-          // Follow the portrait's actual dark beard/stubble pixels (low luminance) + lower jaw/chin fullness
-          const portraitHair = THREE.MathUtils.clamp((0.64 - lum) * 2.2, 0, 1);
-          const jawArcY = 0.405 + Math.pow(ax / 0.17, 1.5) * 0.01 - ax * 0.22;
-          const inJaw = THREE.MathUtils.smoothstep(ny, jawArcY, jawArcY + 0.04)
-            * (1 - THREE.MathUtils.smoothstep(ny, 0.545, 0.585))
-            * (1 - THREE.MathUtils.smoothstep(ax, 0.145, 0.185));
-          const inStache = Math.exp(-Math.pow((ny - 0.440) / 0.015, 2))
-            * Math.exp(-Math.pow(ax / 0.064, 2));
-          const hairGrain = 0.82 + 0.18 * Math.sin(x * 1.7 + y * 0.9) * Math.cos(x * 0.6 - y * 1.8);
-          const beardStrength = THREE.MathUtils.clamp(
-            Math.max(portraitHair * 0.78, inJaw * 0.68, inStache * 0.72) * mouthClear,
-            0,
-            0.84,
-          );
-          if (beardStrength > 0.02) {
-            nr = THREE.MathUtils.lerp(nr, 36 * hairGrain, beardStrength);
-            ng = THREE.MathUtils.lerp(ng, 24 * hairGrain, beardStrength);
-            nb = THREE.MathUtils.lerp(nb, 18 * hairGrain, beardStrength);
-          }
-        }
-
-        d[idx] = THREE.MathUtils.clamp(nr, 0, 255);
-        d[idx + 1] = THREE.MathUtils.clamp(ng, 0, 255);
-        d[idx + 2] = THREE.MathUtils.clamp(nb, 0, 255);
+        d[idx] = THREE.MathUtils.clamp(THREE.MathUtils.lerp(r, r * rRatio, w), 0, 255);
+        d[idx + 1] = THREE.MathUtils.clamp(THREE.MathUtils.lerp(g, g * gRatio, w), 0, 255);
+        d[idx + 2] = THREE.MathUtils.clamp(THREE.MathUtils.lerp(b, b * bRatio, w), 0, 255);
       }
     }
     ctx.putImageData(imgData, 0, 0);
   } else {
     ctx.fillStyle = '#b47d5e';
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(0, 0, S, S);
   }
 
-  const map = new THREE.CanvasTexture(canvas);
+  const rng = mulberry32(202612);
+
+  // 1. Natural asymmetric side-parted hairline (from Office Room head refinement)
+  const fhSkinGrad = ctx.createLinearGradient(0, 0.14 * S, 0, 0.25 * S);
+  fhSkinGrad.addColorStop(0.0, 'rgba(176, 124, 94, 0.65)');
+  fhSkinGrad.addColorStop(0.55, 'rgba(180, 128, 98, 0.30)');
+  fhSkinGrad.addColorStop(1.0, 'rgba(180, 128, 98, 0.0)');
+  ctx.fillStyle = fhSkinGrad;
+  ctx.fillRect(0.28 * S, 0.14 * S, 0.44 * S, 0.12 * S);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 520; i += 1) {
+    const t = rng();
+    const x = (0.285 + t * 0.43) * S;
+    const partLift = Math.exp(-Math.pow((t - 0.22) / 0.14, 2)) * 0.028 * S;
+    const sweepDrop = (t - 0.22) * 0.036 * S;
+    const yTop = 0.105 * S;
+    const yBot = 0.174 * S + sweepDrop - partLift + (rng() - 0.5) * 0.018 * S;
+    const alpha = 0.38 + rng() * 0.54;
+    const shade = Math.floor(rng() * 28);
+    ctx.strokeStyle = `rgba(${42 + shade}, ${29 + Math.floor(shade * 0.74)}, ${21 + Math.floor(shade * 0.56)}, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 1.4 + rng() * 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x - (t < 0.22 ? -6 : 8), yTop);
+    ctx.quadraticCurveTo(x + (t < 0.22 ? -5 : 10), (yTop + yBot) * 0.5, x + (t < 0.22 ? -8 : 16), yBot);
+    ctx.stroke();
+
+    bCtx.strokeStyle = `rgba(198,198,198,${(alpha * 0.55).toFixed(2)})`;
+    bCtx.lineWidth = 1.8;
+    bCtx.beginPath();
+    bCtx.moveTo(x, yTop);
+    bCtx.lineTo(x + (t < 0.22 ? -6 : 12), yBot);
+    bCtx.stroke();
+  }
+  ctx.restore();
+
+  // 2. Natural temples & tapered sideburns connecting hair seamlessly to jaw beard
+  for (const side of [-1, 1]) {
+    const cx = (0.5 + side * 0.228) * S;
+    const sbGrad = ctx.createRadialGradient(cx, 0.355 * S, 10, cx, 0.36 * S, 0.095 * S);
+    sbGrad.addColorStop(0, 'rgba(42, 29, 21, 0.86)');
+    sbGrad.addColorStop(0.55, 'rgba(50, 36, 26, 0.56)');
+    sbGrad.addColorStop(1, 'rgba(50, 36, 26, 0)');
+    ctx.fillStyle = sbGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, 0.36 * S, 0.056 * S, 0.135 * S, side * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 420; i += 1) {
+      const fy = rng();
+      const px = cx + (rng() - 0.5) * 0.068 * S - side * fy * 0.018 * S;
+      const py = (0.22 + fy * 0.255) * S;
+      const len = (5 + rng() * 9) * (1 - fy * 0.2);
+      const shade = Math.floor(rng() * 28);
+      ctx.strokeStyle = `rgba(${34 + shade}, ${24 + Math.floor(shade * 0.78)}, ${18 + Math.floor(shade * 0.62)}, ${(0.42 + rng() * 0.48).toFixed(2)})`;
+      ctx.lineWidth = 1.1 + rng() * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - side * 2.8, py + len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 3. Thick, full dark beard along jawline, lower cheeks, chin, under-chin & full moustache
+  ctx.save();
+  const jawPath = new Path2D();
+  jawPath.moveTo(0.245 * S, 0.375 * S);
+  jawPath.quadraticCurveTo(0.255 * S, 0.525 * S, 0.385 * S, 0.618 * S);
+  jawPath.quadraticCurveTo(0.500 * S, 0.655 * S, 0.615 * S, 0.618 * S);
+  jawPath.quadraticCurveTo(0.745 * S, 0.525 * S, 0.755 * S, 0.375 * S);
+  jawPath.quadraticCurveTo(0.685 * S, 0.428 * S, 0.605 * S, 0.468 * S);
+  jawPath.quadraticCurveTo(0.550 * S, 0.488 * S, 0.500 * S, 0.488 * S);
+  jawPath.quadraticCurveTo(0.450 * S, 0.488 * S, 0.395 * S, 0.468 * S);
+  jawPath.quadraticCurveTo(0.315 * S, 0.428 * S, 0.245 * S, 0.375 * S);
+  jawPath.closePath();
+
+  ctx.filter = 'blur(11px)';
+  ctx.fillStyle = 'rgba(32, 22, 17, 0.80)';
+  ctx.fill(jawPath);
+  ctx.filter = 'blur(4px)';
+  ctx.fillStyle = 'rgba(28, 19, 14, 0.50)';
+  ctx.fill(jawPath);
+  ctx.filter = 'none';
+
+  for (const side of [-1, 1]) {
+    const patchG = ctx.createRadialGradient((0.5 + side * 0.036) * S, 0.494 * S, 2, (0.5 + side * 0.036) * S, 0.494 * S, 0.028 * S);
+    patchG.addColorStop(0, 'rgba(170, 120, 92, 0.42)');
+    patchG.addColorStop(1, 'rgba(170, 120, 92, 0)');
+    ctx.fillStyle = patchG;
+    ctx.beginPath();
+    ctx.ellipse((0.5 + side * 0.036) * S, 0.494 * S, 0.026 * S, 0.015 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6200; i += 1) {
+    const angle = (rng() - 0.5) * Math.PI * 1.18;
+    const sinA = Math.sin(angle);
+    const cosA = Math.cos(angle);
+    const radial = 0.64 + rng() * 0.42;
+    const x = (0.50 + sinA * 0.242 * radial) * S;
+    const y = (0.415 + cosA * 0.205 * radial) * S;
+
+    const dxMouth = (x - 0.50 * S) / (0.064 * S);
+    const dyMouth = (y - 0.464 * S) / (0.022 * S);
+    if (dxMouth * dxMouth + dyMouth * dyMouth < 1.0) continue;
+
+    const dxL = (x - 0.464 * S) / (0.022 * S);
+    const dxR = (x - 0.536 * S) / (0.022 * S);
+    const dyUnder = (y - 0.494 * S) / (0.014 * S);
+    if ((dxL * dxL + dyUnder * dyUnder < 1.0 || dxR * dxR + dyUnder * dyUnder < 1.0) && rng() < 0.62) continue;
+
+    const cheekTop = 0.370 + (1 - Math.abs(sinA)) * 0.055;
+    const cheekFade = Math.min(1, Math.max(0, (y / S - cheekTop) / 0.052));
+    const lowerFade = Math.min(1, Math.max(0, (0.648 - y / S) / 0.050));
+    const density = cheekFade * lowerFade;
+    if (rng() > density) continue;
+
+    const shade = Math.floor(rng() * 28);
+    const alpha = (0.46 + rng() * 0.48) * density;
+    ctx.strokeStyle = `rgba(${24 + shade}, ${17 + Math.floor(shade * 0.78)}, ${13 + Math.floor(shade * 0.62)}, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 1.0 + rng() * 1.45;
+    const len = 3.4 + rng() * 5.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + sinA * 1.8 + (rng() - 0.5) * 1.5, y + len);
+    ctx.stroke();
+
+    bCtx.strokeStyle = `rgba(228,228,228,${(alpha * 0.58).toFixed(2)})`;
+    bCtx.lineWidth = 1.2;
+    bCtx.beginPath();
+    bCtx.moveTo(x, y);
+    bCtx.lineTo(x + sinA * 1.4, y + len * 0.85);
+    bCtx.stroke();
+    rCtx.fillStyle = `rgba(232,232,232,${(alpha * 0.58).toFixed(2)})`;
+    rCtx.fillRect(x, y, 2.5, 3.5);
+  }
+
+  // Full, dense dark moustache connecting cleanly into the beard at mouth corners
+  const stacheGrad = ctx.createRadialGradient(0.50 * S, 0.440 * S, 8, 0.50 * S, 0.442 * S, 0.095 * S);
+  stacheGrad.addColorStop(0, 'rgba(28, 19, 14, 0.76)');
+  stacheGrad.addColorStop(0.7, 'rgba(32, 22, 17, 0.52)');
+  stacheGrad.addColorStop(1, 'rgba(32, 22, 17, 0)');
+  ctx.fillStyle = stacheGrad;
+  ctx.beginPath();
+  ctx.ellipse(0.50 * S, 0.441 * S, 0.092 * S, 0.021 * S, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (let i = 0; i < 950; i += 1) {
+    const t = (rng() - 0.5) * 2;
+    const mx = (0.50 + t * 0.094) * S;
+    const archY = 0.432 + Math.abs(t) * 0.020 + (rng() - 0.5) * 0.017;
+    const my = archY * S;
+    const shade = Math.floor(rng() * 26);
+    const alpha = 0.54 + rng() * 0.42;
+    ctx.strokeStyle = `rgba(${22 + shade}, ${16 + Math.floor(shade * 0.78)}, ${12 + Math.floor(shade * 0.62)}, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 1.05 + rng() * 1.3;
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx + t * 3.8, my + 4.4 + rng() * 3.2);
+    ctx.stroke();
+
+    bCtx.fillStyle = `rgba(222,222,222,${(alpha * 0.45).toFixed(2)})`;
+    bCtx.fillRect(mx, my, 2, 3);
+    rCtx.fillStyle = `rgba(228,228,228,${(alpha * 0.5).toFixed(2)})`;
+    rCtx.fillRect(mx, my, 3, 4);
+  }
+  ctx.restore();
+
+  // 4. Calm natural eyebrows, clean eyelids & relaxed neutral lips
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    const bx0 = (0.5 + side * 0.036) * S;
+    const bx1 = (0.5 + side * 0.118) * S;
+    for (let i = 0; i < 180; i += 1) {
+      const t = rng();
+      const x = bx0 + (bx1 - bx0) * t;
+      const arch = Math.sin(t * Math.PI) * 0.006 * S;
+      const y = (0.268 - arch * 0.6 + (rng() - 0.5) * 0.012 * (1 - t * 0.35)) * S;
+      const shade = Math.floor(rng() * 22);
+      ctx.strokeStyle = `rgba(${30 + shade}, ${21 + Math.floor(shade * 0.78)}, ${15 + Math.floor(shade * 0.6)}, ${(0.38 + rng() * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 1.0 + rng() * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + side * (4 + rng() * 4), y + 0.8 + (rng() - 0.5) * 1.6);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  const lipGrad = ctx.createRadialGradient(0.50 * S, 0.465 * S, 6, 0.50 * S, 0.465 * S, 0.056 * S);
+  lipGrad.addColorStop(0, 'rgba(156, 98, 86, 0.55)');
+  lipGrad.addColorStop(0.65, 'rgba(144, 90, 78, 0.34)');
+  lipGrad.addColorStop(1, 'rgba(144, 90, 78, 0)');
+  ctx.fillStyle = lipGrad;
+  ctx.beginPath();
+  ctx.ellipse(0.50 * S, 0.465 * S, 0.060 * S, 0.020 * S, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(88, 46, 40, 0.48)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0.450 * S, 0.464 * S);
+  ctx.quadraticCurveTo(0.50 * S, 0.468 * S, 0.550 * S, 0.464 * S);
+  ctx.stroke();
+
+  for (const ex of [0.428, 0.571]) {
+    ctx.strokeStyle = 'rgba(36, 22, 16, 0.74)';
+    ctx.lineWidth = 5.0;
+    ctx.beginPath();
+    ctx.ellipse(ex * S, 0.293 * S, 0.033 * S, 0.010 * S, 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(72, 46, 36, 0.40)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.ellipse(ex * S, 0.296 * S, 0.032 * S, 0.009 * S, 0, Math.PI * 0.08, Math.PI * 0.92);
+    ctx.stroke();
+  }
+
+  // Under-jaw ambient shadow & clean stray UV corner artefacts on neck base
+  const neckShade = ctx.createRadialGradient(0.50 * S, 0.61 * S, 0.04 * S, 0.50 * S, 0.65 * S, 0.20 * S);
+  neckShade.addColorStop(0, 'rgba(110, 70, 52, 0.24)');
+  neckShade.addColorStop(0.55, 'rgba(145, 98, 76, 0.10)');
+  neckShade.addColorStop(1, 'rgba(176, 124, 94, 0)');
+  ctx.fillStyle = neckShade;
+  ctx.fillRect(0.20 * S, 0.54 * S, 0.60 * S, 0.34 * S);
+
+  ctx.fillStyle = '#ae785a';
+  ctx.fillRect(0.18 * S, 0.85 * S, 0.11 * S, 0.12 * S);
+  ctx.fillRect(0.71 * S, 0.85 * S, 0.11 * S, 0.12 * S);
+
+  const map = new THREE.CanvasTexture(colC);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = a || 1;
   map.flipY = true;
 
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = 256;
-  bumpCanvas.height = 256;
-  const bCtx = bumpCanvas.getContext('2d');
-  const bImg = bCtx.createImageData(256, 256);
-  for (let i = 0; i < bImg.data.length; i += 4) {
-    const n = 122 + ((Math.sin(i * 0.13) * 43758.5453) % 1) * 14;
-    bImg.data[i] = n;
-    bImg.data[i + 1] = n;
-    bImg.data[i + 2] = n;
-    bImg.data[i + 3] = 255;
-  }
-  bCtx.putImageData(bImg, 0, 0);
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  const bumpMap = new THREE.CanvasTexture(bmpC);
   bumpMap.anisotropy = a || 1;
+  bumpMap.flipY = true;
+
+  const roughnessMap = new THREE.CanvasTexture(rghC);
+  roughnessMap.anisotropy = a || 1;
+  roughnessMap.flipY = true;
 
   return new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#ffffff'),
     map,
     bumpMap,
-    bumpScale: 0.0014,
-    roughness: 0.74,
+    bumpScale: 0.0042,
+    roughnessMap,
+    roughness: 1.0,
     metalness: 0.0,
     sheen: 0.14,
-    sheenRoughness: 0.76,
+    sheenRoughness: 0.74,
     sheenColor: new THREE.Color('#d8a78c'),
-    envMapIntensity: 0.38,
+    envMapIntensity: 0.42,
   });
 }
 
@@ -458,89 +671,177 @@ function createPortraitEyeTexture(anisotropy) {
 }
 
 function buildSweptPortraitHair(hairMat) {
-  const g = new THREE.Group();
-  g.name = 'originalPortraitHair';
+  const hairGroup = new THREE.Group();
+  hairGroup.name = 'originalPortraitHair';
 
-  // Close-fitting crown/rear base hugging the skull behind the front hairline
-  const baseGeo = new THREE.SphereGeometry(0.094, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  const baseMesh = surface(g, baseGeo, hairMat);
-  baseMesh.scale.set(0.98, 0.93, 1.07);
-  baseMesh.position.set(-0.005, 0.114, -0.012);
-  baseMesh.rotation.x = -0.32;
+  // Office Room sculpted 3D swept side-parted hair in head.glb local space (midline X = -0.09, crown Y = 3.97)
+  const segU = 72;
+  const segV = 30;
+  const cx = -0.09;
+  const cz = -0.08;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
 
-  // Sleek, natural short side-swept dark brown locks hugging the head closely
-  // (parted on his right / viewer's left +X, sweeping diagonally across forehead to -X)
+  for (let j = 0; j <= segV; j += 1) {
+    const v = j / segV;
+    for (let i = 0; i <= segU; i += 1) {
+      const u = i / segU;
+      const az = (u - 0.5) * Math.PI * 2;
+      const sinA = Math.sin(az);
+      const cosA = Math.cos(az);
+
+      let perimY;
+      if (cosA >= 0) {
+        const frontW = Math.pow(cosA, 0.75);
+        const partNotch = Math.exp(-Math.pow((sinA + 0.52) / 0.28, 2)) * 0.42;
+        const rightSweep = THREE.MathUtils.clamp((sinA + 0.35) * 0.36, -0.08, 0.36);
+        const foreheadY = 2.94 + partNotch - rightSweep;
+        const sideY = 1.68;
+        perimY = THREE.MathUtils.lerp(sideY, foreheadY, frontW);
+      } else {
+        const backW = Math.pow(-cosA, 0.85);
+        perimY = THREE.MathUtils.lerp(1.68, 0.25, backW);
+      }
+
+      const crownY = 4.16;
+      const yBase = THREE.MathUtils.lerp(crownY, perimY, Math.pow(v, 1.18));
+      const sinTheta = Math.sin(Math.min(1, v * 0.95) * Math.PI * 0.54);
+      let rx = 1.94 * sinTheta;
+      let rz = (cosA > 0 ? 2.34 : 2.18) * sinTheta;
+
+      const edgeTaper = 1 - 0.035 * THREE.MathUtils.smoothstep(v, 0.88, 1.0);
+      rx *= edgeTaper;
+      rz *= edgeTaper;
+
+      let x = cx + sinA * rx;
+      let z = cz + cosA * rz;
+      let y = yBase;
+
+      const partDist = Math.abs(x - (-1.02));
+      const upperMask = THREE.MathUtils.smoothstep(y, 2.75, 3.65);
+      const partGroove = Math.exp(-Math.pow(partDist / 0.22, 2)) * upperMask * 0.14;
+      y -= partGroove;
+
+      const rightVol = THREE.MathUtils.smoothstep(x, -0.95, 0.35) * (1 - THREE.MathUtils.smoothstep(x, 0.95, 1.75));
+      const topVol = THREE.MathUtils.smoothstep(y, 2.7, 3.85) * (0.6 + 0.4 * Math.max(0, cosA));
+      y += rightVol * topVol * 0.26;
+      z += rightVol * topVol * Math.max(0, cosA) * 0.14;
+
+      const wave = (Math.sin(az * 7 + v * 4.5) * 0.032 + Math.cos(az * 13 - v * 6.0) * 0.018) * Math.sin(v * Math.PI);
+      x += sinA * wave;
+      z += cosA * wave;
+      y += wave * 0.55;
+
+      positions.push(x, y, z);
+      uvs.push(u * 2.4, v * 1.4);
+
+      if (j < segV && i < segU) {
+        const a0 = j * (segU + 1) + i;
+        const b0 = a0 + 1;
+        const c0 = a0 + (segU + 1);
+        const d0 = c0 + 1;
+        indices.push(a0, c0, b0, b0, c0, d0);
+      }
+    }
+  }
+
+  const baseGeo = new THREE.BufferGeometry();
+  baseGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  baseGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  baseGeo.setIndex(indices);
+  baseGeo.computeVertexNormals();
+  surface(hairGroup, baseGeo, hairMat);
+
   const sweptLocks = [
-    // Front swept fringe across upper forehead
     [
-      [0.068, 0.144, 0.066, 0.012, 0.0075],
-      [0.032, 0.158, 0.094, 0.022, 0.0095],
-      [-0.018, 0.154, 0.102, 0.024, 0.0095],
-      [-0.066, 0.140, 0.086, 0.018, 0.009],
-      [-0.092, 0.118, 0.048, 0.013, 0.010],
-    ],
-    // Mid-front diagonal sweep overlapping smoothly
-    [
-      [0.072, 0.160, 0.036, 0.015, 0.0085],
-      [0.024, 0.178, 0.068, 0.025, 0.0105],
-      [-0.028, 0.174, 0.074, 0.026, 0.0105],
-      [-0.078, 0.154, 0.052, 0.019, 0.010],
-      [-0.096, 0.122, 0.014, 0.013, 0.011],
-    ],
-    // Upper crown swept layer
-    [
-      [0.066, 0.174, -0.004, 0.018, 0.0095],
-      [0.012, 0.194, 0.030, 0.027, 0.0115],
-      [-0.042, 0.188, 0.036, 0.026, 0.011],
-      [-0.086, 0.164, 0.010, 0.019, 0.011],
-      [-0.096, 0.124, -0.026, 0.014, 0.011],
-    ],
-    // Crown-back layer
-    [
-      [0.054, 0.178, -0.046, 0.020, 0.010],
-      [0.000, 0.196, -0.014, 0.028, 0.0115],
-      [-0.052, 0.188, -0.010, 0.025, 0.011],
-      [-0.088, 0.158, -0.036, 0.018, 0.011],
-    ],
-    // Rear crown sweep
-    [
-      [0.044, 0.168, -0.080, 0.022, 0.011],
-      [-0.006, 0.186, -0.056, 0.028, 0.012],
-      [-0.056, 0.172, -0.056, 0.024, 0.011],
-      [-0.084, 0.136, -0.066, 0.018, 0.011],
-    ],
-    // Right temple (+X, viewer's left) neatly tapered down toward ear/sideburn
-    [
-      [0.056, 0.162, 0.056, 0.013, 0.009],
-      [0.080, 0.144, 0.036, 0.015, 0.013],
-      [0.089, 0.114, 0.012, 0.013, 0.017],
-      [0.086, 0.082, 0.008, 0.009, 0.014],
-    ],
-    // Left temple (-X, viewer's right) fuller swept side lock framing ear/sideburn
-    [
-      [-0.058, 0.156, 0.070, 0.014, 0.0095],
-      [-0.086, 0.134, 0.048, 0.016, 0.015],
-      [-0.097, 0.104, 0.016, 0.014, 0.019],
-      [-0.092, 0.074, 0.008, 0.009, 0.014],
-    ],
-    // Back/nape tapered layers
-    [
-      [-0.072, 0.128, -0.080, 0.022, 0.014],
-      [-0.006, 0.140, -0.099, 0.032, 0.015],
-      [0.062, 0.128, -0.080, 0.022, 0.014],
+      [-1.02, 3.34, 1.56, 0.16, 0.08],
+      [-0.45, 3.30, 1.98, 0.28, 0.11],
+      [0.24, 3.10, 2.10, 0.30, 0.12],
+      [0.92, 2.84, 1.92, 0.26, 0.11],
+      [1.46, 2.52, 1.38, 0.20, 0.10],
+      [1.64, 2.08, 0.72, 0.14, 0.08],
     ],
     [
-      [-0.060, 0.082, -0.086, 0.018, 0.013],
-      [-0.006, 0.088, -0.099, 0.028, 0.014],
-      [0.050, 0.082, -0.086, 0.018, 0.013],
+      [-1.06, 3.56, 1.24, 0.18, 0.10],
+      [-0.36, 3.60, 1.72, 0.32, 0.13],
+      [0.42, 3.40, 1.84, 0.34, 0.14],
+      [1.14, 3.08, 1.58, 0.28, 0.12],
+      [1.62, 2.66, 0.94, 0.20, 0.10],
+    ],
+    [
+      [-1.02, 3.78, 0.76, 0.20, 0.11],
+      [-0.26, 3.90, 1.26, 0.36, 0.14],
+      [0.58, 3.72, 1.36, 0.36, 0.14],
+      [1.30, 3.34, 1.04, 0.28, 0.13],
+      [1.70, 2.84, 0.42, 0.20, 0.11],
+    ],
+    [
+      [-0.96, 3.94, 0.16, 0.22, 0.11],
+      [-0.14, 4.12, 0.62, 0.38, 0.15],
+      [0.72, 3.94, 0.70, 0.36, 0.14],
+      [1.42, 3.50, 0.36, 0.28, 0.13],
+      [1.72, 2.94, -0.24, 0.20, 0.11],
+    ],
+    [
+      [-0.86, 4.00, -0.48, 0.22, 0.11],
+      [-0.04, 4.18, -0.10, 0.38, 0.15],
+      [0.82, 3.98, -0.06, 0.34, 0.14],
+      [1.48, 3.52, -0.36, 0.26, 0.13],
+      [1.68, 2.88, -0.84, 0.19, 0.11],
+    ],
+    [
+      [-0.58, 3.22, 1.92, 0.14, 0.065],
+      [0.06, 3.02, 2.14, 0.22, 0.08],
+      [0.72, 2.74, 2.02, 0.22, 0.08],
+      [1.26, 2.40, 1.56, 0.16, 0.075],
+      [1.54, 1.96, 0.96, 0.11, 0.065],
     ],
   ];
 
-  sweptLocks.forEach((sections) => {
-    sculpt(g, sections, hairMat, 14);
-  });
+  const leftSideLocks = [
+    [
+      [-1.14, 3.42, 1.28, 0.15, 0.11],
+      [-1.58, 3.04, 1.18, 0.22, 0.15],
+      [-1.80, 2.48, 0.98, 0.22, 0.15],
+      [-1.82, 1.88, 0.76, 0.18, 0.13],
+      [-1.72, 1.24, 0.56, 0.11, 0.09],
+    ],
+    [
+      [-1.18, 3.68, 0.64, 0.18, 0.13],
+      [-1.66, 3.24, 0.54, 0.24, 0.16],
+      [-1.86, 2.60, 0.34, 0.24, 0.16],
+      [-1.82, 1.92, 0.18, 0.19, 0.14],
+      [-1.68, 1.26, 0.14, 0.12, 0.10],
+    ],
+    [
+      [-1.14, 3.82, -0.06, 0.18, 0.14],
+      [-1.66, 3.34, -0.18, 0.25, 0.17],
+      [-1.84, 2.64, -0.38, 0.24, 0.16],
+      [-1.76, 1.90, -0.48, 0.20, 0.15],
+    ],
+  ];
 
-  return g;
+  const rightSideLocks = [
+    [
+      [1.36, 2.74, 1.24, 0.18, 0.12],
+      [1.64, 2.24, 0.94, 0.20, 0.14],
+      [1.68, 1.68, 0.68, 0.16, 0.12],
+      [1.56, 1.16, 0.52, 0.10, 0.08],
+    ],
+    [
+      [1.46, 2.98, 0.58, 0.20, 0.14],
+      [1.72, 2.38, 0.34, 0.22, 0.15],
+      [1.68, 1.72, 0.16, 0.17, 0.13],
+      [1.54, 1.18, 0.12, 0.11, 0.09],
+    ],
+  ];
+
+  for (const lock of [...sweptLocks, ...leftSideLocks, ...rightSideLocks]) {
+    sculpt(hairGroup, lock, hairMat, 18);
+  }
+
+  return hairGroup;
 }
 
 function addPortraitHead(group, assets, mats, a) {
@@ -559,7 +860,7 @@ function addPortraitHead(group, assets, mats, a) {
   const headMesh = surface(head, geo, headMat);
   headMesh.name = 'originalPortraitHeadMesh';
 
-  // Open eyes from eyes.json at their exact authored eye-socket positions (+0.012 Z to clear lids cleanly)
+  // Open eyes from eyes.json with clean front-facing orthographic UV projection for centred forward gaze
   if (Array.isArray(assets?.eyesData) && assets.eyesData.length >= 2 && Array.isArray(assets.eyesData[0]?.positions)) {
     const eyeTex = createPortraitEyeTexture(a || 1);
     const eyeMat = new THREE.MeshStandardMaterial({
@@ -569,19 +870,29 @@ function addPortraitHead(group, assets, mats, a) {
       metalness: 0.0,
       envMapIntensity: 0.65,
     });
+    const eyeSpecs = [
+      { cx: -0.768, cy: 1.746, w: 0.52, h: 0.172 },
+      { cx: 0.578, cy: 1.746, w: 0.52, h: 0.172 },
+    ];
     assets.eyesData.forEach((eyeSpec, idx) => {
       const eyeGeo = new THREE.BufferGeometry();
       const rawPos = eyeSpec.positions;
       const seatedPos = new Float32Array(rawPos.length);
-      for (let i = 0; i < rawPos.length; i += 3) {
-        seatedPos[i] = rawPos[i];
-        seatedPos[i + 1] = rawPos[i + 1];
-        seatedPos[i + 2] = rawPos[i + 2] + 0.012;
+      const spec = eyeSpecs[idx] || { cx: 0, cy: 1.746, w: 0.52, h: 0.172 };
+      const count = rawPos.length / 3;
+      const projUv = new Float32Array(count * 2);
+      for (let i = 0; i < count; i += 1) {
+        const px = rawPos[i * 3];
+        const py = rawPos[i * 3 + 1];
+        const pz = rawPos[i * 3 + 2] + 0.008;
+        seatedPos[i * 3] = px;
+        seatedPos[i * 3 + 1] = py;
+        seatedPos[i * 3 + 2] = pz;
+        projUv[i * 2] = THREE.MathUtils.clamp((px - spec.cx) / spec.w + 0.5, 0.02, 0.98);
+        projUv[i * 2 + 1] = THREE.MathUtils.clamp((py - spec.cy) / spec.h + 0.5, 0.02, 0.98);
       }
       eyeGeo.setAttribute('position', new THREE.Float32BufferAttribute(seatedPos, 3));
-      if (Array.isArray(eyeSpec.uv)) {
-        eyeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(eyeSpec.uv, 2));
-      }
+      eyeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(projUv, 2));
       if (Array.isArray(eyeSpec.indices)) {
         eyeGeo.setIndex(eyeSpec.indices);
       }
@@ -592,8 +903,8 @@ function addPortraitHead(group, assets, mats, a) {
     });
   }
 
+  head.add(buildSweptPortraitHair(mats.hairMat));
   rig.add(head);
-  rig.add(buildSweptPortraitHair(mats.hairMat));
   group.add(rig);
 }
 

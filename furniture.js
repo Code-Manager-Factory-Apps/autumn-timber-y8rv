@@ -186,10 +186,46 @@ export function buildFurniture(scene, a = {}) {
   for (const s of seats) furnGroup.add(s.object);
 
   // Two matching open rose-gold computers at the head end, screens turned toward the seated original.
-  const laptopScreen = mat(0x5d6570, 0.34, 0.08);
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 256;
+  screenCanvas.height = 160;
+  const sctx = screenCanvas.getContext('2d');
+  if (sctx) {
+    const grad = sctx.createLinearGradient(0, 0, 256, 160);
+    grad.addColorStop(0, '#1e2736');
+    grad.addColorStop(1, '#2a374b');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 256, 160);
+    // Top bar
+    sctx.fillStyle = '#151c27';
+    sctx.fillRect(0, 0, 256, 16);
+    // Sidebar
+    sctx.fillStyle = '#232e40';
+    sctx.fillRect(0, 16, 52, 144);
+    // Content cards & text lines
+    sctx.fillStyle = '#33445c';
+    sctx.fillRect(62, 26, 182, 46);
+    sctx.fillRect(62, 82, 86, 62);
+    sctx.fillRect(158, 82, 86, 62);
+    sctx.fillStyle = '#7ea6d6';
+    sctx.fillRect(72, 36, 90, 6);
+    sctx.fillStyle = '#9bb8d9';
+    sctx.fillRect(72, 48, 140, 4);
+    sctx.fillRect(72, 57, 110, 4);
+  }
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+  const laptopScreen = new THREE.MeshStandardMaterial({
+    map: screenTex,
+    emissive: 0x3b4d66,
+    emissiveMap: screenTex,
+    emissiveIntensity: 0.65,
+    roughness: 0.22,
+    metalness: 0.05,
+  });
   const laptopShell = mat(0xc58b79, 0.34, 0.68);
-  makeLaptop(furnGroup, -1.76, 1.00, -0.04, laptopScreen, laptopShell);
-  makeLaptop(furnGroup, -1.74, 0.48, 0.025, laptopScreen, laptopShell);
+  makeLaptop(furnGroup, -1.76, 1.00, -Math.PI / 2 - 0.10, laptopScreen, laptopShell);
+  makeLaptop(furnGroup, -1.74, 0.48, -Math.PI / 2 + 0.24, laptopScreen, laptopShell);
 
   // Reference-photo table items: two tissue cartons, a power strip, and two insulated flasks.
   const tissue = mat(0xe8e5de, 0.84), tissuePrint = mat(0xaaa19c, 0.9), chromeBottle = mat(0x5b5751, 0.28, 0.62), bottleCap = mat(0x282522, 0.38, 0.4);
