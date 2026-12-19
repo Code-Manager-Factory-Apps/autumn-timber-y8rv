@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meeting Room in 3D — Interactive Scene</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f39970' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z M3 7.5l9 5 9-5 M12 12.5v9'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./assets/vendor/three.module.js",
+        "three/addons/": "./assets/vendor/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <b class="brandmark">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z M3 7.5l9 5 9-5 M12 12.5v9 M7.5 5l9 5"/>
+        </svg>
+      </b>
+      Room Studio
+    </div>
+    <div class="crumb">
+      <i></i>Workspace
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+      <strong>Meeting Room</strong>
+    </div>
+    <div class="online"><b></b>Scene ready</div>
+  </header>
+
+  <main>
+    <div class="intro">
+      <div>
+        <h1>Meeting Room in 3D</h1>
+        <p>Full-room 3D reconstruction <span>·</span> Eight colleagues seated at the conference table</p>
+      </div>
+      <div class="actions">
+        <button id="btn-orbit" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M20.5 4c2.6 3.2-1.6 9.9-7.5 13.7S2.8 22 2 19s2-7.7 5.2-10.6 M19 8a7.6 7.6 0 1 1-4-3.1 M17 3.2l3.8 0 .4 3.7"/>
+          </svg>
+          Auto-Orbit
+        </button>
+        <button id="fullscreen" title="Toggle fullscreen" aria-label="Toggle fullscreen">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="view panel">
+        <div class="viewbar">
+          <span>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z M3 7.5l9 5 9-5 M12 12.5v9 M7.5 5l9 5"/>
+            </svg>
+            Scene viewport
+          </span>
+          <small><b></b>Perspective</small>
+        </div>
+        <div id="stage">
+          <div id="canvas-wrap" aria-label="Interactive three-dimensional room"></div>
+          <div class="cambadge">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/>
+            </svg>
+            <span id="viewname">Photo Angle</span>
+          </div>
+          <div class="axis" aria-hidden="true">
+            <svg viewBox="0 0 60 60">
+              <path d="M27 35V9" stroke="#90c599"/>
+              <path d="m27 35 20 8" stroke="#ee927e"/>
+              <path d="m27 35-18 9" stroke="#88acdf"/>
+              <g fill="#e0e2e4" font-size="9" font-family="monospace">
+                <text x="24" y="9">Y</text>
+                <text x="48" y="48">X</text>
+                <text x="2" y="49">Z</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+        <div class="viewfoot">
+          <span>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M6 9a6 6 0 0 1 12 0v6a6 6 0 0 1-12 0z M12 5v4"/>
+            </svg>
+            Drag to orbit <em>·</em> Scroll to zoom <em>·</em> Right-drag to pan
+          </span>
+          <div>
+            <button id="zoomout" aria-label="Zoom out">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+            </button>
+            <button id="zoomin" aria-label="Zoom in">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14 M12 5v14"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="viewbar">
+          <span>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h3m4 0h11 M10 3v6 M15 9v6 M7 15v6"/>
+            </svg>
+            Scene controls
+          </span>
+        </div>
+
+        <section class="refsection">
+          <div class="secthead">
+            <h2>Reference Photo</h2>
+            <button id="btn-ref" title="Toggle reference photo" aria-label="Toggle reference photo" aria-pressed="true">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/>
+              </svg>
+            </button>
+          </div>
+          <div id="ref-card">
+            <button id="expandref" aria-label="Enlarge meeting room reference photo">
+              <img src="assets/room_new.jpg" alt="Meeting room reference photograph">
+              <span>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5"/>
+                </svg>
+              </span>
+            </button>
+            <button id="expandportrait" class="refsub" aria-label="Enlarge subject portrait reference">
+              <img src="assets/portrait.jpg" alt="Seated subject portrait reference">
+              <span>Subject ref</span>
+            </button>
+          </div>
+        </section>
+
+        <section>
+          <div class="secthead">
+            <h2>Camera views</h2>
+            <small>06</small>
+          </div>
+          <nav aria-label="Camera views">
+            <button data-cam="photo" class="preset active" aria-pressed="true">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/>
+              </svg>
+              <span>Photo Angle</span>
+            </button>
+            <button data-cam="quarter" class="preset" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z M3 7.5l9 5 9-5 M12 12.5v9 M7.5 5l9 5"/>
+              </svg>
+              <span>3/4 Room</span>
+            </button>
+            <button data-cam="side" class="preset" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 6h18v13H3z M8 6v13 M4 3h16"/>
+              </svg>
+              <span>Window Side</span>
+            </button>
+            <button data-cam="rear" class="preset" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 7l9-4 9 4v13H3z M3 7h18 M16 7v13"/>
+              </svg>
+              <span>Rear View</span>
+            </button>
+            <button data-cam="person" class="preset" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M5 21v-2a7 7 0 0 1 14 0v2"/>
+              </svg>
+              <span>Person Close-Up</span>
+            </button>
+            <button data-cam="top" class="preset" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 3h18v18H3z M7 7h5v6H7z M15 14h3v3h-3z"/>
+              </svg>
+              <span>Top-Down</span>
+            </button>
+          </nav>
+        </section>
+
+        <section>
+          <div class="secthead"><h2>Environment</h2></div>
+          <button class="setting" id="btn-ceiling" aria-pressed="true">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M2 8l10-5 10 5-10 5z M3 12l9 4.5 9-4.5 M3 16l9 4.5 9-4.5"/>
+            </svg>
+            Ceiling <span id="ceilingstate">Closed</span><i class="switch on"></i>
+          </button>
+          <button class="setting" id="btn-light" aria-pressed="true">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M12 1v3 M12 20v3 M1 12h3 M20 12h3 M4 4l2.2 2.2 M17.8 17.8 20 20 M4 20l2.2-2.2 M17.8 6.2 20 4"/>
+            </svg>
+            Lighting <span id="lightstate">Warm</span><i class="switch on"></i>
+          </button>
+        </section>
+      </aside>
+    </div>
+
+    <section class="details panel" aria-label="Scene overview and reconstruction notes">
+      <div class="viewbar">
+        <span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          Scene overview
+        </span>
+        <small><b></b>Three.js · PBR</small>
+      </div>
+      <div class="details-grid">
+        <article>
+          <h3>Architectural Space</h3>
+          <p>This interactive 3D scene reconstructs the modern meeting room from the reference photograph, including glossy cream porcelain floor tiles, charcoal abstract accent wall, floor-to-ceiling dusk windows with roller blinds, glass door with split AC, and a black-grid acoustic ceiling with pendant lamps and track lighting.</p>
+        </article>
+        <article>
+          <h3>Furniture &amp; Pink Laptops</h3>
+          <p>Real Three.js geometry and procedural PBR textures build the light-oak long conference table with white metal legs, two open rose-gold laptops, desktop accessories, eight black mesh cantilever chairs, and the right-side round wood table with four shell chairs.</p>
+        </article>
+        <article>
+          <h3>Eight Seated Colleagues</h3>
+          <p>All eight mesh chairs are occupied: the original man in his navy polo with chest crest sits at the two pink laptops alongside seven diverse colleagues in contemporary office attire. Switch between the six camera presets, toggle ceiling cutaway or Warm/Daylight lighting, or orbit freely.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="refdialog">
+    <div>
+      <h2>Meeting Room Reference</h2>
+      <button id="closeref" aria-label="Close reference photo">×</button>
+    </div>
+    <img src="assets/room_new.jpg" alt="Meeting room reference photograph at full size">
+  </dialog>
+
+  <script type="module" src="scene.js"></script>
+</body>
+</html>
